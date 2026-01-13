@@ -1,0 +1,8 @@
+file '/mnt/d/chatapi/media/or_audio/wenben_part01.wav'
+file '/mnt/d/chatapi/media/or_audio/wenben_part02.wav'
+file '/mnt/d/chatapi/media/or_audio/wenben_part03.wav'
+file '/mnt/d/chatapi/media/or_audio/wenben_part04.wav'
+file '/mnt/d/chatapi/media/or_audio/wenben_part05.wav'
+0cb18815345eb54356adac55f7b82fb3
+0cb18815345eb54356adac55f7b82fb3
+0cb18815345eb54356adac55f7b82fb3

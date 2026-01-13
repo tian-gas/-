@@ -1,0 +1,12 @@
+{
+    "MODEL_API_HOST": "192.168.0.5:8808",
+    "model": "zllm_v1_m",
+    "extract_config": {
+        "with_history_record": false,
+        "with_speaker": true,
+        "asr_process_length": 5,
+        "asr_length_threshold": 30,
+        "delay_sending_time": 5.0,
+        "auto_extract": false
+    }
+}
