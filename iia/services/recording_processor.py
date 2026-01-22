@@ -84,14 +84,14 @@ class LLMService:
     }
     
     @staticmethod
-    def generate_round_record(asr_text: str, bed_no: str = None, patient_id: str = None,template_id: str = None) -> dict:
+    def generate_round_record(asr_text: str, bed_no: str = None, hospital_no: str = None,template_id: str = None) -> dict:
         """
         调用大模型生成结构化查房记录
         
         Args:
             asr_text: 语音转写文本
             bed_no: 床号
-            patient_id: 患者ID
+            hospital_no: 住院号
             
         Returns:
             dict: 结构化查房记录
@@ -120,8 +120,8 @@ class LLMService:
 """
             if bed_no:
                 user_input += f"已知床号: {bed_no}\n"
-            if patient_id:
-                user_input += f"患者ID: {patient_id}\n"
+            if hospital_no:
+                user_input += f"患者ID: {hospital_no}\n"
             if template_id and template_id != "default":  
                 user_input += f"请遵循{template_id}模板的要求进行生成。\n"
             
@@ -267,62 +267,18 @@ class LLMService:
             raise Exception(f"智能重新生成失败: {str(e)}")
 
 
-
-
-class RecordRegenerator:
-    """查房记录重新生成器"""
-    
-    @staticmethod
-    def regenerate_record(original_record, custom_prompt=None, template_id=None):
-        """
-        重新生成查房记录
-        
-        Args:
-            original_record: 原始查房记录实例
-            custom_prompt: 自定义提示词
-            template_id: 模板ID
-            
-        Returns:
-            dict: 重新生成结果
-        """
-        try:
-            logger.info(f"开始重新生成记录: {original_record.record_id}")
-            
-            # 调用LLM服务重新生成内容
-            regenerated_content = LLMService.regenerate_round_record(
-                original_asr_text=original_record.asr_text,
-                original_content=original_record.record_content,
-                custom_prompt=custom_prompt,
-                template_id=template_id
-            )
-            
-            logger.info("记录重新生成完成")
-            
-            return {
-                "regeneratedContent": regenerated_content,
-                "status": "success"
-            }
-            
-        except Exception as e:
-            logger.error(f"记录重新生成失败: {str(e)}")
-            return {
-                "regeneratedContent": "",
-                "status": "failed",
-                "error": str(e)
-            }
-
 class RecordingProcessor:
     """录音文件处理器"""
     
     @staticmethod
-    def process_recording(recording_file, bed_no=None, patient_id=None):
+    def process_recording(recording_file, bed_no=None, hospital_no=None):
         """
         完整的录音处理流程
         
         Args:
             recording_file: RecordingFile实例
             bed_no: 床号
-            patient_id: 患者ID
+            hospital_no: 住院号
             
         Returns:
             dict: 处理结果
@@ -338,7 +294,7 @@ class RecordingProcessor:
             structured_record = LLMService.generate_round_record(
                 asr_text=asr_text,
                 bed_no=bed_no,
-                patient_id=patient_id
+                hospital_no= hospital_no
             )
             logger.info("LLM记录生成完成")
             

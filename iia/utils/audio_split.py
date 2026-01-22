@@ -52,5 +52,5 @@ def split_wav_into_parts(input_path, num_parts=5):
 
 # 使用示例
 if __name__ == "__main__":
-    your_audio_file = "/home/zj/chatapi/media/test_audio/test_ASR.wav"  # 请替换为您的文件路径
-    split_wav_into_parts(your_audio_file, num_parts=3)
+    your_audio_file = "/home/zj/chatapi/media/test_audio/20260115_141433.wav"  # 请替换为您的文件路径
+    split_wav_into_parts(your_audio_file, num_parts=2)

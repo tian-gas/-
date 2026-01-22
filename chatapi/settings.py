@@ -33,6 +33,11 @@ DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
 
+# FILE_SERVER_DOMAIN = os.getenv(
+#     "FILE_SERVER_DOMAIN",  # 环境变量名
+#     "https://127.0.0.1:8000"  # 默认值（本地开发）
+# )
+
 
 # Application definition
 
@@ -220,7 +225,12 @@ LOGGING = {
             "propagate": True,
         },
         
-        "iia": {
+        "chat": {
+            "handlers": ["console"],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+         "iia": {
             "handlers": ["console"],
             "level": "DEBUG",
             "propagate": False,
@@ -244,10 +254,10 @@ ALLOWED_AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.flac', '.m4a']
 # 最大文件大小限制 (50MB)
 MAX_AUDIO_FILE_SIZE = 50 * 1024 * 1024
 
-# 住院系统配置
-HOSPITAL_SYSTEM_BASE_URL = env('HOSPITAL_SYSTEM_BASE_URL', default='http://192.168.0.10:8080')
-HOSPITAL_SYSTEM_API_KEY = env('HOSPITAL_SYSTEM_API_KEY', default='your_api_key_here')
-HOSPITAL_SYSTEM_TIMEOUT = env.int('HOSPITAL_SYSTEM_TIMEOUT', default=30)
+# # 住院系统配置
+# HOSPITAL_SYSTEM_BASE_URL = env('HOSPITAL_SYSTEM_BASE_URL', default='http://192.168.0.10:8080')
+# HOSPITAL_SYSTEM_API_KEY = env('HOSPITAL_SYSTEM_API_KEY', default='your_api_key_here')
+# HOSPITAL_SYSTEM_TIMEOUT = env.int('HOSPITAL_SYSTEM_TIMEOUT', default=30)
 
 # Celery基础配置
 CELERY_BROKER_URL = 'redis://127.0.0.1:6379/0'

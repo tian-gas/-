@@ -9,21 +9,7 @@ import uuid
 #患者信息数据模型
 class PatientInformation(models.Model):
     """患者基本信息模型"""
-    
-    GENDER_CHOICES = [
-        ('M', '男'),
-        ('F', '女'),
-        ('O', '其他'),
-    ]
-    
-    # 主键使用更规范的命名
-    patient_id= models.CharField(
-        max_length=100, 
-        verbose_name="患者ID",
-        unique=True,  # 患者ID应该唯一
-        primary_key=True  # 明确指定为主键
-    )
-    
+
     name = models.CharField(
         max_length=100, 
         verbose_name="姓名",
@@ -41,27 +27,14 @@ class PatientInformation(models.Model):
     hospital_no = models.CharField(  
         max_length=100, 
         verbose_name="住院号",
-        unique=True,  # 住院号唯一
-        db_index=True
-    )
-    
-    gender = models.CharField(
-        max_length=1,  # 性别只需要1个字符
-        choices=GENDER_CHOICES,
-        verbose_name="性别",
-        default='O'  # 设置默认值
-    )
-    
-    age = models.PositiveSmallIntegerField(
-        verbose_name="年龄",
-        default=0,
-        blank=True
+        unique=True,  # 唯一
+        db_index=True,
+        primary_key=True,
     )
 
     department_id = models.CharField(
         max_length=100,
         verbose_name="科室ID",
-        unique=True,
         db_index=True,
         null= True
     )
@@ -79,10 +52,13 @@ class PatientInformation(models.Model):
     class Meta:
         verbose_name = "患者信息"
         verbose_name_plural = "患者信息列表"
-        ordering = ['bed_no', 'patient_id']  # 默认排序
+        ordering = ['bed_no', 'hospital_no']  # 默认排序
     
     def __str__(self):
-        return f"{self.name} ({self.patient_id})"
+        return f"{self.name}({self.hospital_no})"
+    
+
+
 
 class SoftDeleteQuerySet(QuerySet):
     """软删除查询集"""
@@ -145,13 +121,14 @@ class RoundRecord(models.Model):
     )
     
     # 关联患者信息（如果系统中有独立的患者表）
-    patient = models.ForeignKey(
+    hospital_no = models.ForeignKey(
         'PatientInformation',
         on_delete=models.SET_NULL,
-        verbose_name="关联患者",
+        verbose_name="关联患者（住院号）",
         null=True,
         blank=True,
-        related_name="medical_records"
+        related_name="medical_records",
+        db_column='hospital_no',
     )
     #ASR文本和模型转写处理状态
     PROCESS_STATUS = [
@@ -176,42 +153,13 @@ class RoundRecord(models.Model):
     STATUS_CHOICES = [
         (0, '未关联患者'),
         (1, '已关联'),
-        (2, '已写入住院系统'),
     ]
     status = models.IntegerField(choices=STATUS_CHOICES, default=0, verbose_name="记录状态")
     
     # 时间戳
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-     # 住院系统写入状态
-    HOSPITAL_WRITE_STATUS = [
-        (0, '未写入'),
-        (1, '写入成功'),
-        (2, '写入待确认'),
-        (3, '写入失败')
-    ]
-    hospital_write_status = models.IntegerField(
-        choices=HOSPITAL_WRITE_STATUS,
-        default=0,
-        verbose_name="住院系统写入状态"
-    )
-    
-    hospital_record_no = models.CharField(
-        max_length=100,
-        blank=True,
-        verbose_name="住院系统记录编号"
-    )
-    
-    hospital_write_time = models.DateTimeField(
-        null=True,
-        blank=True,
-        verbose_name="写入住院系统时间"
-    )
-    
-    hospital_write_attempts = models.IntegerField(
-        default=0,
-        verbose_name="写入尝试次数"
-    )
+   
 
     # 管理器
     objects = SoftDeleteManager()  # 默认只返回未删除的记录
@@ -225,8 +173,6 @@ class RoundRecord(models.Model):
             models.Index(fields=['check_time']),
             models.Index(fields=['bed_no']),
             models.Index(fields=['patient_name']),
-            models.Index(fields=['hospital_record_no']),
-            models.Index(fields=['hospital_write_status']),
             models.Index(fields=['is_deleted']),
         ]
 
@@ -269,7 +215,7 @@ class RoundRecord(models.Model):
             
     def __str__(self):
         status = "（已删除）" if self.is_deleted else ""
-        return f"{self.record_id} - {self.patient_name}"
+        return f"{self.record_id} - {self.hospital_no}"
     
 
 
@@ -305,7 +251,7 @@ class RecordingFile(models.Model):
     )
     
     # 关联信息
-    patient_id = models.CharField(max_length=50, blank=True, null=True, verbose_name="患者ID")
+    hospital_no = models.CharField(max_length=50, blank=True, null=True, verbose_name="住院号")
     doctor_id = models.CharField(max_length=50, verbose_name="医生ID")
     doctor_name = models.CharField(max_length=100, verbose_name="医生姓名")
     
