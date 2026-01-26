@@ -5,6 +5,7 @@ import logging
 from django.db import IntegrityError, transaction
 from .models import RecordingFile, RoundRecord
 from .services .recording_processor import ASRService, LLMService
+from .utils.arabic_change import extract_bed_and_name
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
     LLM处理任务 - 路由到llm_queue
     确保同一时间只有一个LLM任务执行
     """
+
     try:
         logger.info(f"[LLM Worker] 开始处理文本，文件ID: {file_id}")
         
@@ -163,6 +165,9 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
         except Exception as e:
             logger.error(f"[LLM Worker] LLM服务调用失败: {str(e)}")
             raise self.retry(exc=e, countdown=120)
+        record_content = structured_record.get('content', '')
+        extracted_bed_no, extracted_patient_name = extract_bed_and_name(record_content)
+        logger.info(f"[LLM Worker] 从LLM文本提取到 - 床号: {extracted_bed_no}, 姓名: {extracted_patient_name}")
         
         # 安全地查询并更新数据库记录
         try:
@@ -172,6 +177,10 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
                     recording_file__file_id=file_id
                 ).select_related('recording_file').first()
                 
+                # 优先级：文本提取值 > LLM返回值 > 传入值 > 原有值
+                final_bed_no =  bed_no or extracted_bed_no or structured_record.get('bedNo') or ''
+                final_patient_name =  extracted_patient_name or structured_record.get('patientName') or ''
+                
                 if not round_record:
                     logger.warning(f"[LLM Worker] 未找到文件ID {file_id} 对应的记录，创建新记录")
                     recording_file = RecordingFile.objects.get(file_id=file_id)
@@ -179,8 +188,8 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
                         recording_file=recording_file,
                         asr_text=asr_text,
                         record_content=structured_record.get('content', ''),
-                        bed_no=structured_record.get('bedNo', bed_no or ''),
-                        patient_name=structured_record.get('patientName', ''),
+                        bed_no=final_bed_no,  # 确保是1-10000的阿拉伯数字
+                        patient_name=final_patient_name,
                         process_status='completed',
                         check_time=timezone.now(),
                         processed_at=timezone.now()
@@ -188,14 +197,15 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
                 else:
                     # 更新现有记录
                     round_record.record_content = structured_record.get('content', '')
-                    round_record.bed_no = structured_record.get('bedNo', bed_no or round_record.bed_no or '')
-                    round_record.patient_name = structured_record.get('patientName', round_record.patient_name or 'NULL')
+                    round_record.bed_no = final_bed_no  # 确保是1-10000的阿拉伯数字
+                    round_record.patient_name = final_patient_name or round_record.patient_name or 'NULL'
                     round_record.process_status = 'completed'
                     round_record.check_time = timezone.now()
                     round_record.processed_at = timezone.now()
                     round_record.save()
                 
                 logger.info(f"[LLM Worker] 数据库记录更新完成，记录ID: {round_record.record_id}")
+                logger.info(f"[LLM Worker] 最终入库信息 - 床号: {final_bed_no}, 姓名: {final_patient_name}")
                 
         except Exception as e:
             logger.error(f"[LLM Worker] 数据库操作失败: {str(e)}")
@@ -204,6 +214,8 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
                 'status': 'LLM_SUCCESS_WITH_WARNING',
                 'record_content': structured_record.get('content', ''),
                 'structured_record': structured_record,
+                # 'extracted_bed_no': extracted_bed_no,
+                # 'extracted_patient_name': extracted_patient_name,
                 'warning': f'LLM生成成功但数据库操作失败: {str(e)}'
             }
         
@@ -211,13 +223,14 @@ def process_text_task(self, asr_text, file_id, bed_no=None, hospital_no=None, te
             'status': 'LLM_SUCCESS',
             'record_id': round_record.record_id,
             'structured_record': structured_record,
+            # 'extracted_bed_no': extracted_bed_no,
+            # 'extracted_patient_name': extracted_patient_name,
             'message': '查房记录生成完成'
         }
         
     except Exception as e:
         logger.error(f"[LLM Worker] 任务执行失败: {str(e)}")
         raise self.retry(exc=e, countdown=60)
-    
 
 @shared_task(bind=True, queue='llm_queue', max_retries=3) # 指定 llm_queue
 def regenerate_record_task(self, record_id, custom_prompt=None, template_id=None):

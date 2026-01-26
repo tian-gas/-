@@ -378,17 +378,14 @@ def query_today_records(request, query_params: TodayRecordQuerySchema = Query(..
         # 4. 传住院号返回未关联的查房记录
         if query_params.hospitalNo:
             hospital_no = query_params.hospitalNo.strip()
-    
-            try:
-                # 查询患者是否存在（用于参数验证）
-                patient = PatientInformation.objects.get(hospital_no=hospital_no)
-        
-                # 返回该患者患者未关联的记录
-                base_query &= Q(hospital_no__isnull=True) 
-        
-            except PatientInformation.DoesNotExist:
-                # 如果患者不存在，返回空结果
+
+            # 使用 filter() 和 exists() 来检查是否存在该住院号的记录
+            # 这避免了在有多条记录时抛出异常
+            if not RoundRecord.objects.filter(hospital_no=hospital_no).exists():
+            # 如果不存在任何包含此住院号的记录，返回空结果
                 return TodayRecordResponse.success([], "患者不存在，无相关查房记录")
+            #患者存在，查询未关联的记录
+            base_query &= Q(status=0)
         
         # 5. 执行查询并按查房时间倒序排列
         records = RoundRecord.objects.filter(base_query).order_by('-check_time')
@@ -407,8 +404,7 @@ def query_today_records(request, query_params: TodayRecordQuerySchema = Query(..
                 checkTime=record.check_time.strftime("%Y-%m-%d %H:%M:%S"),
                 fileId=file_id,
                 status=record.status,
-                # 显示当前记录关联的住院号（如果有）
-                currentHospitalNo=record.hospital_no.hospital_no if record.hospital_no else ""
+                currentHospitalNo=record.hospital_no or ""
             )
             result_data.append(record_item)
         
@@ -518,7 +514,7 @@ def query_record_detail(request, query_params: RecordDetailQuerySchema = Query(.
     response=RecordBindPatientResponse,
     auth=TokenAuth(),
     summary="关联查房记录与患者",
-    description="将查房记录与指定患者进行关联，并更新床号信息。一个患者只能关联一个查房记录。"
+    description="将查房记录与指定患者进行关联，一个患者只能关联一个查房记录。"
 )
 def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
     """
@@ -529,6 +525,7 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
         # 参数验证
         record_id = bind_data.recordId.strip()
         hospital_no = bind_data.hospitalNo.strip()
+        name = bind_data.name.strip()
         bed_no = bind_data.bedNo.strip()
         
         validation_errors = []
@@ -536,6 +533,8 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
             validation_errors.append("记录ID不能为空")
         if not hospital_no:
             validation_errors.append("住院号不能为空")
+        if not name:
+            validation_errors.append("姓名不能为空")
         if not bed_no:
             validation_errors.append("床号不能为空")
         
@@ -561,18 +560,18 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
                 return RecordBindPatientResponse.error(404, "查房记录不存在或无权操作")
             
             # 检查记录是否已关联该患者（避免重复关联）
-            if record.hospital_no and record.hospital_no.hospital_no == hospital_no:
+            if record.hospital_no  == hospital_no and record.status ==1:
                 return RecordBindPatientResponse.error(400, "记录已关联该患者")
             
-            # 查询患者
-            try:
-                patient = PatientInformation.objects.get(hospital_no=hospital_no)
-            except PatientInformation.DoesNotExist:
-                return RecordBindPatientResponse.error(404, "患者不存在")
+            # # 查询患者,患者信息表不使用
+            # try:
+            #     patient = PatientInformation.objects.get(hospital_no=hospital_no)
+            # except PatientInformation.DoesNotExist:
+            #     return RecordBindPatientResponse.error(404, "患者不存在")
             
             # 关键新增：查找该患者当前已关联的查房记录
             existing_records = RoundRecord.objects.filter(
-                hospital_no=patient,
+                hospital_no=bind_data.hospitalNo,
                 status=1,  # 已关联状态
                 is_deleted=False
             ).exclude(record_id=record_id)  # 排除当前要关联的记录
@@ -581,7 +580,7 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
             if existing_records.exists():
                 for existing_record in existing_records:
                     existing_record.status = 0  # 改为未关联状态
-                    existing_record.hospital_no = None  # 清空患者关联
+                    # existing_record.hospital_no = None  # 清空患者关联
                     existing_record.updated_time = timezone.now()
                     existing_record.save()
                 
@@ -598,9 +597,9 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
                 # 这里可以选择返回错误或继续执行
             
             # 执行新关联
-            record.hospital_no = patient
+            record.hospital_no = hospital_no
             record.bed_no = bed_no
-            record.patient_name = patient.name
+            record.patient_name = name
             record.status = 1  # 已关联状态
             record.updated_time = timezone.now()
             record.save()
@@ -831,8 +830,8 @@ def query_patient_by_hospital_no(request, query_params: PatientQuerySchema = Que
         
         # 4. 查询患者信息
         try:
-            patient = PatientInformation.objects.get(hospital_no=hospital_no)
-        except PatientInformation.DoesNotExist:
+            patient = RoundRecord.objects.get(hospital_no=hospital_no)
+        except RoundRecord.DoesNotExist:
             return PatientQueryResponse(
                 code=404, 
                 msg="未找到该住院号对应的患者信息", 

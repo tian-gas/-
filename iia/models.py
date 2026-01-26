@@ -13,7 +13,8 @@ class PatientInformation(models.Model):
     name = models.CharField(
         max_length=100, 
         verbose_name="姓名",
-        db_index=True  # 姓名经常用于查询，添加索引
+        db_index=True,  # 姓名经常用于查询，添加索引
+        null=True
     )
     
     bed_no = models.CharField( 
@@ -30,23 +31,6 @@ class PatientInformation(models.Model):
         unique=True,  # 唯一
         db_index=True,
         primary_key=True,
-    )
-
-    department_id = models.CharField(
-        max_length=100,
-        verbose_name="科室ID",
-        db_index=True,
-        null= True
-    )
-
-    created_time = models.DateTimeField(
-        auto_now_add=True,
-        verbose_name="创建时间"
-    )
-    
-    updated_time = models.DateTimeField(
-        auto_now=True,
-        verbose_name="更新时间"
     )
     
     class Meta:
@@ -120,15 +104,19 @@ class RoundRecord(models.Model):
         blank=True
     )
     
-    # 关联患者信息（如果系统中有独立的患者表）
-    hospital_no = models.ForeignKey(
-        'PatientInformation',
-        on_delete=models.SET_NULL,
-        verbose_name="关联患者（住院号）",
+    bed_no = models.CharField( 
+        max_length=100, 
+        verbose_name="床号",
+        blank=True, 
         null=True,
-        blank=True,
-        related_name="medical_records",
-        db_column='hospital_no',
+        db_index=True
+    )
+    
+    hospital_no = models.CharField(  
+        max_length=100, 
+        verbose_name="住院号",
+        db_index=True,
+        null=True
     )
     #ASR文本和模型转写处理状态
     PROCESS_STATUS = [

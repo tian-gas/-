@@ -185,6 +185,7 @@ class RecordBindPatientRequest(Schema):
     recordId: str
     bedNo: str
     hospitalNo:str
+    name:str
 
 class RecordBindPatientResponse(Schema):
     """查房记录关联患者响应"""
