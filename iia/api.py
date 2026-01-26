@@ -398,8 +398,8 @@ def query_today_records(request, query_params: TodayRecordQuerySchema = Query(..
             
             record_item = RecordItemResponse(
                 recordId=record.record_id,
-                bedNo=record.bed_no or "未知",
-                patientName=record.patient_name or "未知患者",
+                bedNo=record.bed_no or "",
+                patientName=record.patient_name or "",
                 content=record.record_content[:100] + "..." if len(record.record_content) > 100 else record.record_content,
                 checkTime=record.check_time.strftime("%Y-%m-%d %H:%M:%S"),
                 fileId=file_id,
@@ -456,30 +456,28 @@ def query_record_detail(request, query_params: RecordDetailQuerySchema = Query(.
         
         # 3. 查询查房记录（确保属于当前医生）
         try:
-            record = RoundRecord.objects.select_related(
-                'recording_file', 'hospital_no'
-            ).get(
-                record_id=record_id,
-                recording_file__doctor_id=doctor_id, # 确保医生只能查看自己的记录
-                # is_deleted=False  # 确保记录未被删除
-            )
+            record = RoundRecord.objects.get(
+                    record_id=record_id,
+                    recording_file__doctor_id=doctor_id,  # 确保医生只能查看自己的记录
+                    # is_deleted=False  # 如需过滤未删除记录，可取消注释
+                    )
         except RoundRecord.DoesNotExist:
             return RecordDetailResponse.error(404, "查房记录不存在或无权访问")
         
         # 4. 构建患者信息
-        patient_info = {}
-        if record.hospital_no:
-            # 如果有关联的患者对象，使用患者对象数据
-            patient_info = PatientInfoDetail(
-                name=record.hospital_no.name,
-                hospitalNo=record.hospital_no.hospital_no
-            )
-        else:
-            # 如果没有关联患者对象，使用记录中的患者信息
-            patient_info = PatientInfoDetail(
-                name=record.patient_name or "未知患者",
-                hospitalNo=record.hospital_no.hospital_no if record.hospital_no else "未知"
-            )
+        # patient_info = {}
+        # if record.hospital_no:
+        #     # 如果有关联的患者对象，使用患者对象数据
+        #     patient_info = PatientInfoDetail(
+        #         name=record.hospital_no.name,
+        #         hospitalNo=record.hospital_no.hospital_no
+        #     )
+        # else:
+        #     # 如果没有关联患者对象，使用记录中的患者信息
+        #     patient_info = PatientInfoDetail(
+        #         name=record.patient_name or "未知患者",
+        #         hospitalNo=record.hospital_no.hospital_no if record.hospital_no else "未知"
+        #     )
         
         # 5. 构建文件播放URL（带鉴权）
         file_url = ""
@@ -489,8 +487,9 @@ def query_record_detail(request, query_params: RecordDetailQuerySchema = Query(.
         # 6. 构建响应数据
         detail_data = {
             "recordId": record.record_id,
-            "bedNo": record.bed_no or "未知",
-            "patientInfo": patient_info.dict(),
+            "bedNo": record.bed_no or "",
+            "patientName":record.patient_name or "",
+            "hospitalNo": record.hospital_no or "",
             "asrText": record.asr_text or "",
             "recordContent": record.record_content or "",
             "checkTime": record.check_time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -525,7 +524,7 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
         # 参数验证
         record_id = bind_data.recordId.strip()
         hospital_no = bind_data.hospitalNo.strip()
-        name = bind_data.name.strip()
+        patient_name = bind_data.name.strip()
         bed_no = bind_data.bedNo.strip()
         
         validation_errors = []
@@ -533,7 +532,7 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
             validation_errors.append("记录ID不能为空")
         if not hospital_no:
             validation_errors.append("住院号不能为空")
-        if not name:
+        if not patient_name:
             validation_errors.append("姓名不能为空")
         if not bed_no:
             validation_errors.append("床号不能为空")
@@ -587,19 +586,19 @@ def bind_record_to_patient(request, bind_data: RecordBindPatientRequest):
                 logger.info(f"患者 {hospital_no} 的 {existing_records.count()} 条旧关联记录已解除关联")
             
             # 检查床号是否已被其他患者占用（可选业务逻辑）
-            existing_patient_in_bed = PatientInformation.objects.filter(
-                bed_no=bed_no
-            ).exclude(hospital_no=hospital_no).first()
+            # existing_patient_in_bed = RoundRecord.objects.filter(
+            #     bed_no=bed_no
+            # ).exclude(hospital_no=hospital_no).first()
             
-            if existing_patient_in_bed:
-                logger.warning(f"床号 {bed_no} 已被患者 {existing_patient_in_bed.name} 占用")
+            # if existing_patient_in_bed:
+            #     logger.warning(f"床号 {bed_no} 已被患者 {existing_patient_in_bed.name} 占用")
                 # 根据业务需求决定是否允许覆盖
                 # 这里可以选择返回错误或继续执行
             
             # 执行新关联
             record.hospital_no = hospital_no
             record.bed_no = bed_no
-            record.patient_name = name
+            record.patient_name = patient_name
             record.status = 1  # 已关联状态
             record.updated_time = timezone.now()
             record.save()
@@ -828,27 +827,51 @@ def query_patient_by_hospital_no(request, query_params: PatientQuerySchema = Que
             is_deleted=False
             ).count()
         
-        # 4. 查询患者信息
+        #4.查询患者是否存在
         try:
-            patient = RoundRecord.objects.get(hospital_no=hospital_no)
-        except RoundRecord.DoesNotExist:
+            # 第一步：查询该住院号对应的所有有效记录（替换get为filter，支持多条记录）
+            patient_records = RoundRecord.objects.filter(hospital_no=hospital_no, is_deleted=False)
+            
+            # 检查是否有匹配的记录
+            if not patient_records.exists():
+                return PatientQueryResponse(
+                    code=404, 
+                    msg="未找到该住院号对应的患者信息", 
+                    data=[], 
+                    listCount=0
+                )
+            
+            # 如果业务上需要取第一条记录（比如最新的/默认的），可以这样做
+            patient = patient_records.first()  # 替代get()，安全获取第一条记录
+            
+        except Exception as e:
+            # 捕获所有可能的异常（包括数据库错误、字段错误等）
+            logger.error(f"查询患者信息失败：{str(e)}")
             return PatientQueryResponse(
-                code=404, 
-                msg="未找到该住院号对应的患者信息", 
+                code=500, 
+                msg="查询患者信息异常", 
                 data=[], 
-                listCount=total_records_count
+                listCount=0
             )
-        
+
         # 5. 查询该患者的查房记录
-        records = RoundRecord.objects.select_related('recording_file').filter(
-            hospital_no=patient,
-            is_deleted=False
-        ).order_by('-check_time')
-        logger.info(f"查询查房记录：患者主键(hospital_no)={patient.hospital_no}, 住院号={hospital_no} | 匹配到 {records.count()} 条记录")
-        
+        try:
+            records = RoundRecord.objects.filter(
+                hospital_no=hospital_no,  
+                is_deleted=False
+            ).order_by('-check_time')  # 按查房时间倒序排列
+            
+            # 日志输出匹配到的记录数
+            logger.info(
+                f"查询查房记录：患者住院号={hospital_no} | 匹配到 {records.count()} 条记录"
+            )
+        except Exception as e:
+            # 捕获其他可能的异常（如字段不存在、数据库错误等）
+            logger.error(f"查询查房记录失败：{str(e)}")
+            records = RoundRecord.objects.none()
+
         # 6. 数据序列化
         result_data = []
-        
         if records.exists():
             # 有查房记录的情况：返回完整记录信息
             for record in records:
@@ -862,7 +885,7 @@ def query_patient_by_hospital_no(request, query_params: PatientQuerySchema = Que
                     "recordId": record.record_id or "",
                     "bedNo": record.bed_no or "",
                     "hospitalNo": hospital_no,
-                    "name": record.patient_name or patient.name or "",
+                    "patientName": record.patient_name or "",
                     "asrText": record.asr_text or "",
                     "recordContent": record.record_content or "",
                     "fileUrl": file_url,
@@ -877,7 +900,7 @@ def query_patient_by_hospital_no(request, query_params: PatientQuerySchema = Que
                 "recordId": "",  # 无记录时返回空字符串
                 "bedNo": patient.bed_no or "",  # 返回床号
                 "hospitalNo": hospital_no,  # 返回住院号
-                "name": patient.name or "", 
+                "patientName": patient.patient_name or "", 
                 "asrText": "",
                 "recordContent": "",
                 "fileUrl": "",

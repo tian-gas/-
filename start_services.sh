@@ -48,7 +48,7 @@ echo -e "${GREEN}✅ LLM Worker启动成功 (PID: $LLM_PID)${NC}"
 echo -e "\n${GREEN}🚀 启动Django Server...${NC}"
 echo -e "${YELLOW}⚠️  Django已禁用自动重载，按Ctrl+C停止${NC}"
 # 关键修改：添加 --noreload 禁用自动重载，避免base.py被加载两次
-python manage.py runserver --noreload
+python manage.py runserver 
 
 # echo -e "\n${GREEN}🎉 所有服务启动完成！${NC}"
 echo -e "${YELLOW}📝 日志文件位于: $PID_DIR${NC}"
