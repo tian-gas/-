@@ -3,7 +3,6 @@ import os
 import sys
 
 # 步骤1和4：添加项目根目录到Python路径
-# 假设你的脚本位于 `~/chatapi/iia/test/check.py`，项目根目录就是 `~/chatapi`
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, project_root)
 
