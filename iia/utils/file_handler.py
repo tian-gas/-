@@ -1,7 +1,7 @@
 import os
 import hashlib
 import wave
-import subprocess  # 新增subprocess模块使用ffmpeg进行合成音频的MD5值的计算
+import subprocess  
 from django.conf import settings
 from django.utils import timezone
 from iia.models import RecordingFile, ChunkUpload

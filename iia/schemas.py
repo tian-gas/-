@@ -1,6 +1,7 @@
 from ninja import Schema
 from datetime import datetime
 from typing import Dict, Any, List, Optional
+from ninja import  Query
 from uuid import UUID
 from pydantic import BaseModel
 
@@ -9,7 +10,7 @@ class RecordingProcessRequest(Schema):
     """录音处理请求体Schema"""
     fileId: str
     bedNo: Optional[str] = None
-    patientId: Optional[str] = None
+    hospitalNo: Optional[str] = None
     templateId: Optional[str] = None
 
 class RecordingUploadResponse(Schema):
@@ -29,19 +30,26 @@ class UploadProgressData(Schema):
 # 2.9患者信息查询请求参数Schema
 class PatientQuerySchema(Schema):
     """患者查询请求参数"""
-    keyWord: str
+    hospitalNo: str = Query(..., description="住院号")
     departmentId: Optional[str] = None
 
 # 患者信息响应Schema
 class PatientOut(Schema):
     """患者信息响应"""
-    patientId: str
-    name: str
+    recordId: str
     bedNo: str
     hospitalNo: str
-    gender: str
-    age: int
-    # departmentId: Optional[str] = None
+    name: str
+    asrText: str = ""
+    recordContent: str = ""
+    fileUrl: str = ""
+
+class PatientQueryResponse(Schema):
+    code: int
+    msg: str
+    data: list = []
+    listCount: int = 0
+
 
 # 统一API响应格式Schema
 class ApiResponse(Schema):
@@ -108,6 +116,7 @@ class TodayRecordQuerySchema(Schema):
     departmentId: Optional[str] = None
     bedNo: Optional[str] = None
     patientName: Optional[str] = None
+    hospitalNo: Optional[str] = None 
 
 class RecordItemResponse(Schema):
     """查房记录项响应"""
@@ -126,13 +135,12 @@ class TodayRecordResponse(Schema):
     data: List[RecordItemResponse] = []
 
     @staticmethod
-    def success(data: List[RecordItemResponse]):
-        return TodayRecordResponse(code=200, msg="查询成功", data=data)
+    def success(data: List[RecordItemResponse], msg: str = "查询成功"):  
+        return TodayRecordResponse(code=200, msg=msg, data=data) 
     
     @staticmethod
     def error(code: int, msg: str):
         return TodayRecordResponse(code=code, msg=msg, data=[])
-    
 
 
 
@@ -167,10 +175,7 @@ class RecordDetailResponse(Schema):
     
 class PatientInfoDetail(Schema):
     """患者详细信息"""
-    patientId: str
     name: str
-    gender: str
-    age: int
     hospitalNo: str
 
 
@@ -178,8 +183,9 @@ class PatientInfoDetail(Schema):
 class RecordBindPatientRequest(Schema):
     """查房记录关联患者请求体"""
     recordId: str
-    patientId: str
     bedNo: str
+    hospitalNo:str
+    name:str
 
 class RecordBindPatientResponse(Schema):
     """查房记录关联患者响应"""
@@ -199,6 +205,7 @@ class BindStatusData(Schema):
     """关联状态数据"""
     recordId: str
     bindStatus: int
+    previousRecordsUpdated: int = 0
 
 #2.6接口schemas
 class RecordRegenerateRequest(Schema):

@@ -20,13 +20,11 @@ from django.urls import path
 from django.conf import settings
 from django.conf.urls.static import static
 from chat.api.base import ninja_api
-from iia.api import api
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", ninja_api.urls),
-    path('api/iia/',api.urls),
 ]
 
 # 在开发环境中提供媒体文件访问

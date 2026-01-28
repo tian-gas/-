@@ -17,6 +17,7 @@ from ninja.files import UploadedFile
 
 from .apikey import apikey_router
 from .ai_chat import router as ai_chat_router
+from iia.api import iia as iia_router
 from ..consumers import connected_websockets
 
 
@@ -25,6 +26,8 @@ ninja_api.register_controllers(NinjaJWTDefaultController)
 
 ninja_api.add_router("/apikey", apikey_router)
 ninja_api.add_router("/chat", ai_chat_router)
+ninja_api.add_router("/iia", iia_router)
+
 
 
 @ninja_api.get("/user", auth=JWTAuth())

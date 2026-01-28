@@ -58,7 +58,7 @@ class LLMService:
         # 默认模板：生成全面、规范的查房记录
         "default": {
             "system_prompt": """你是一名专业的住院医师，负责根据医患对话语音转写内容生成规范的查房记录。
-                                你的输出必须是最终的查房记录文本，不允许包含任何分析、思考、解释或说明。
+                                你的输出必须是最终的查房记录文本，只负责转换格式，不允许包含任何推荐方案、分析、思考、解释或说明。
                                 请严格按照医疗文书规范，生成一段完整、连贯、专业的查房记录。""",
         },
         # 详细用药模板：重点突出药物治疗方案
@@ -84,14 +84,14 @@ class LLMService:
     }
     
     @staticmethod
-    def generate_round_record(asr_text: str, bed_no: str = None, patient_id: str = None,template_id: str = None) -> dict:
+    def generate_round_record(asr_text: str, bed_no: str = None, hospital_no: str = None,template_id: str = None) -> dict:
         """
         调用大模型生成结构化查房记录
         
         Args:
             asr_text: 语音转写文本
             bed_no: 床号
-            patient_id: 患者ID
+            hospital_no: 住院号
             
         Returns:
             dict: 结构化查房记录
@@ -109,19 +109,18 @@ class LLMService:
 
 {asr_text}
 输出要求：
-1. 只输出查房记录正文，不输出任何 JSON、字段、格式说明或思考内容。
-2. 记录内容必须包含：床号、患者姓名、性别、年龄、住院号、查房时间、生命体征、精神状态、饮食睡眠情况、诊疗措施、后续计划。
-3. 若语音中没有提供某些信息，请用“未知”或“未提及”代替。
-4. 查房时间统一使用当前日期，格式为：YYYY-MM-DD HH:MM。
-5. 语言必须专业、流畅、符合医疗文书规范。
-
-
-请直接输出最终的查房记录文本：
+1. 只输出查房记录正文，不输出任何 JSON、字段、格式说明或思考内容，严格按照转写文本内容输出，不要有任何扩展说明。
+2、记录内容开头严格输出床号和患者姓名，严格遵循格式：床号：XX床;患者姓名：XX；如果床号是中文字符，转换为阿拉伯数字。
+4、 若语音中没有提供某些信息，请用“未知”或“未提及”代替。
+5、 查房时间为当前文本生成的时间，格式为：YYYY-MM-DD HH:MM。
+6、 语言必须专业、流畅、符合医疗文书规范。
+3. 记录内容必须包含：床号、患者姓名、性别、年龄、查房时间、生命体征、精神状态、饮食睡眠情况、诊疗措施、后续计划，
+请直接输出最终的查房记录文本，并检查床号和患者姓名输出格式：
 """
             if bed_no:
                 user_input += f"已知床号: {bed_no}\n"
-            if patient_id:
-                user_input += f"患者ID: {patient_id}\n"
+            if hospital_no:
+                user_input += f"患者ID: {hospital_no}\n"
             if template_id and template_id != "default":  
                 user_input += f"请遵循{template_id}模板的要求进行生成。\n"
             
@@ -162,8 +161,8 @@ class LLMService:
             except json.JSONDecodeError:
                 # 如果返回的不是JSON，创建基本结构
                 structured_data = {
-                    "bedNo": bed_no or "未知",
-                    "patientName": "未知患者",
+                    "bedNo": bed_no or "",
+                    "patientName": "",
                     "content": llm_output or "未能生成详细的查房记录",
                     "checkTime": timezone.now().strftime("%Y-%m-%d %H:%M:%S")
                 }
@@ -203,11 +202,13 @@ class LLMService:
 原始语音转写文本：
 {original_asr_text}
 输出要求：
-1. 只输出查房记录正文，不输出任何 JSON、字段、格式说明或思考内容。
-2. 记录内容必须包含：床号、患者姓名、性别、年龄、住院号、查房时间、生命体征、精神状态、饮食睡眠情况、诊疗措施、后续计划。
-3. 若语音中没有提供某些信息，请用“未知”或“未提及”代替。
-4. 查房时间统一使用当前日期，格式为：YYYY-MM-DD HH:MM。
-5. 语言必须专业、流畅、符合医疗文书规范。
+1. 只输出查房记录正文，不输出任何 JSON、字段、格式说明或思考内容，严格按照转写文本内容输出，不要有任何扩展说明。
+2、记录内容开头严格输出床号和患者姓名，严格遵循格式：床号：XX床;患者姓名：XX；如果床号是中文字符，转换为阿拉伯数字。
+4、 若语音中没有提供某些信息，请用“未知”或“未提及”代替。
+5、 查房时间为当前文本生成的时间，格式为：YYYY-MM-DD HH:MM。
+6、 语言必须专业、流畅、符合医疗文书规范。
+3. 记录内容必须包含：床号、患者姓名、性别、年龄、查房时间、生命体征、精神状态、饮食睡眠情况、诊疗措施、后续计划，
+请直接输出最终的查房记录文本，并检查床号和患者姓名输出格式：
 """
             if original_content:
                 user_input += f"""原始查房记录内容：
@@ -267,62 +268,18 @@ class LLMService:
             raise Exception(f"智能重新生成失败: {str(e)}")
 
 
-
-
-class RecordRegenerator:
-    """查房记录重新生成器"""
-    
-    @staticmethod
-    def regenerate_record(original_record, custom_prompt=None, template_id=None):
-        """
-        重新生成查房记录
-        
-        Args:
-            original_record: 原始查房记录实例
-            custom_prompt: 自定义提示词
-            template_id: 模板ID
-            
-        Returns:
-            dict: 重新生成结果
-        """
-        try:
-            logger.info(f"开始重新生成记录: {original_record.record_id}")
-            
-            # 调用LLM服务重新生成内容
-            regenerated_content = LLMService.regenerate_round_record(
-                original_asr_text=original_record.asr_text,
-                original_content=original_record.record_content,
-                custom_prompt=custom_prompt,
-                template_id=template_id
-            )
-            
-            logger.info("记录重新生成完成")
-            
-            return {
-                "regeneratedContent": regenerated_content,
-                "status": "success"
-            }
-            
-        except Exception as e:
-            logger.error(f"记录重新生成失败: {str(e)}")
-            return {
-                "regeneratedContent": "",
-                "status": "failed",
-                "error": str(e)
-            }
-
 class RecordingProcessor:
     """录音文件处理器"""
     
     @staticmethod
-    def process_recording(recording_file, bed_no=None, patient_id=None):
+    def process_recording(recording_file, bed_no=None, hospital_no=None):
         """
         完整的录音处理流程
         
         Args:
             recording_file: RecordingFile实例
             bed_no: 床号
-            patient_id: 患者ID
+            hospital_no: 住院号
             
         Returns:
             dict: 处理结果
@@ -338,7 +295,7 @@ class RecordingProcessor:
             structured_record = LLMService.generate_round_record(
                 asr_text=asr_text,
                 bed_no=bed_no,
-                patient_id=patient_id
+                hospital_no= hospital_no
             )
             logger.info("LLM记录生成完成")
             
